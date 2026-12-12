@@ -1,4 +1,5 @@
 import uuid
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -6,6 +7,8 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 
 from app.database import get_connection
 from app.services.pdf_processor import extract_pdf_text
+from app.services.ai_service import analyze_document_text
+from app.schemas.analysis import DocumentAnalysis
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -166,3 +169,122 @@ async def get_document(document_id: str):
     return {
         "document": document
     }
+
+@router.post("/{document_id}/analyze", response_model=DocumentAnalysis)
+def analyze_document(document_id: str):
+
+    # Check whether the document exists and whether analysis is saved
+    with get_connection() as connection:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT extracted_text, analysis_json
+            FROM documents
+            WHERE id = ?
+            """,
+            (document_id,)
+        )
+
+        document = cursor.fetchone()
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    # Return previously generated analysis
+    if document["analysis_json"]:
+        return DocumentAnalysis(
+            **json.loads(document["analysis_json"])
+        )
+
+    extracted_text = document["extracted_text"]
+
+    if not extracted_text:
+        raise HTTPException(
+            status_code=400,
+            detail="No extracted text available"
+        )
+
+    try:
+        # Generate analysis using Gemini
+        result = analyze_document_text(extracted_text)
+
+        # Validate response
+        validated_result = DocumentAnalysis(**result)
+
+        # Save analysis in SQLite
+        analysis_json = json.dumps(
+            validated_result.model_dump()
+        )
+
+        with get_connection() as connection:
+            cursor = connection.cursor()
+
+            cursor.execute(
+                """
+                UPDATE documents
+                SET analysis_json = ?
+                WHERE id = ?
+                """,
+                (analysis_json, document_id)
+            )
+
+            connection.commit()
+
+        return validated_result
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=502,
+            detail=f"AI analysis failed: {error}"
+        )
+
+
+@router.get("/{document_id}/analysis", response_model=DocumentAnalysis)
+def get_document_analysis(document_id: str):
+
+    with get_connection() as connection:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT analysis_json
+            FROM documents
+            WHERE id = ?
+            """,
+            (document_id,)
+        )
+
+        document = cursor.fetchone()
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found"
+        )
+
+    if not document["analysis_json"]:
+        raise HTTPException(
+            status_code=404,
+            detail="Analysis not available yet"
+        )
+
+    try:
+        return DocumentAnalysis(
+            **json.loads(document["analysis_json"])
+        )
+
+    except (ValueError, TypeError, json.JSONDecodeError):
+        raise HTTPException(
+            status_code=500,
+            detail="Saved analysis is invalid"
+        )

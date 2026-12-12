@@ -1,4 +1,3 @@
-
 import sqlite3
 from pathlib import Path
 
@@ -32,4 +31,14 @@ def init_db():
             """
         )
 
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA table_info(documents)")
+        columns = [row["name"] for row in cursor.fetchall()]
+
+        if "analysis_json" not in columns:
+             connection.execute(
+            "ALTER TABLE documents ADD COLUMN analysis_json TEXT"
+            )
+
         connection.commit()
+
