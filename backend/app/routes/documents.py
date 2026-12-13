@@ -288,3 +288,51 @@ def get_document_analysis(document_id: str):
             status_code=500,
             detail="Saved analysis is invalid"
         )
+
+from pydantic import BaseModel
+
+
+class DocumentSubjectUpdate(BaseModel):
+    subject_id: str
+
+
+@router.patch("/{document_id}/subject")
+def assign_document_to_subject(
+    document_id: str,
+    update: DocumentSubjectUpdate,
+):
+    with get_connection() as connection:
+        document = connection.execute(
+            "SELECT id FROM documents WHERE id = ?",
+            (document_id,),
+        ).fetchone()
+
+        if not document:
+            raise HTTPException(
+                status_code=404,
+                detail="Document not found",
+            )
+
+        subject = connection.execute(
+            "SELECT id FROM subjects WHERE id = ?",
+            (update.subject_id,),
+        ).fetchone()
+
+        if not subject:
+            raise HTTPException(
+                status_code=404,
+                detail="Subject not found",
+            )
+
+        connection.execute(
+            """
+            UPDATE documents
+            SET subject_id = ?
+            WHERE id = ?
+            """,
+            (update.subject_id, document_id),
+        )
+
+    return {
+        "message": "Document assigned to subject successfully"
+    }

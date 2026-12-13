@@ -36,3 +36,5 @@ Thumbs.db
 
 # Uploaded files
 uploads/
+
+backend/test.py

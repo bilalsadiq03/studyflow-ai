@@ -5,6 +5,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import init_db
 from app.routes.documents import router as documents_router
+from app.routes.subjects import router as subjects_router
+from app.routes.study_tasks import router as study_tasks_router
+from app.routes.study_settings import router as study_settings_router
+from app.routes.study_plans import router as study_plans_router
 
 
 @asynccontextmanager
@@ -46,3 +50,7 @@ async def health_check():
 
 
 app.include_router(documents_router, prefix="/api")
+app.include_router(subjects_router, prefix="/api")
+app.include_router(study_tasks_router, prefix="/api")
+app.include_router(study_settings_router, prefix="/api")
+app.include_router(study_plans_router, prefix="/api")
