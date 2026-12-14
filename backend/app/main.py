@@ -9,6 +9,8 @@ from app.routes.subjects import router as subjects_router
 from app.routes.study_tasks import router as study_tasks_router
 from app.routes.study_settings import router as study_settings_router
 from app.routes.study_plans import router as study_plans_router
+from app.routes.quizzes import router as quizzes_router
+from app.routes.quiz_attempts import router as quiz_attempts_router
 
 
 @asynccontextmanager
@@ -54,3 +56,5 @@ app.include_router(subjects_router, prefix="/api")
 app.include_router(study_tasks_router, prefix="/api")
 app.include_router(study_settings_router, prefix="/api")
 app.include_router(study_plans_router, prefix="/api")
+app.include_router(quizzes_router, prefix="/api")
+app.include_router(quiz_attempts_router, prefix="/api")

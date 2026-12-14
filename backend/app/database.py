@@ -19,7 +19,7 @@ def get_connection():
 def init_db():
     with get_connection() as connection:
 
-        # Existing Module 1: Documents table
+        # Documents table
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS documents (
@@ -34,7 +34,7 @@ def init_db():
             """
         )
 
-        # Preserve Module 2: Analysis migration
+        # Analysis migration
         cursor = connection.cursor()
         cursor.execute("PRAGMA table_info(documents)")
         columns = [row["name"] for row in cursor.fetchall()]
@@ -44,7 +44,7 @@ def init_db():
                 "ALTER TABLE documents ADD COLUMN analysis_json TEXT"
             )
 
-        # Module 3: Subjects and exams
+        # Subjects and exams
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS subjects (
@@ -57,7 +57,7 @@ def init_db():
             """
         )
 
-        # Module 3: Individual study tasks
+        # Individual study tasks
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS study_tasks (
@@ -77,7 +77,7 @@ def init_db():
             """
         )
 
-        # Module 3: Daily study preferences
+        # Daily study preferences
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS study_settings (
@@ -104,3 +104,63 @@ def init_db():
                 ADD COLUMN subject_id TEXT REFERENCES subjects(id)
                 """
             )
+
+        
+        # Quiz table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quizzes (
+                id TEXT PRIMARY KEY,
+                subject_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                topic_name TEXT,
+                question_count INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (subject_id)
+                    REFERENCES subjects(id) ON DELETE CASCADE
+            )
+        """)
+
+        # Quiz questions table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quiz_questions (
+                id TEXT PRIMARY KEY,
+                quiz_id TEXT NOT NULL,
+                question_text TEXT NOT NULL,
+                options_json TEXT NOT NULL,
+                correct_answer TEXT NOT NULL,
+                explanation TEXT NOT NULL,
+                difficulty TEXT NOT NULL DEFAULT 'medium',
+                FOREIGN KEY (quiz_id)
+                    REFERENCES quizzes(id) ON DELETE CASCADE
+            )
+        """)
+
+        # Quiz attempts table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quiz_attempts (
+                id TEXT PRIMARY KEY,
+                quiz_id TEXT NOT NULL,
+                score INTEGER NOT NULL DEFAULT 0,
+                total_questions INTEGER NOT NULL,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                FOREIGN KEY (quiz_id)
+                    REFERENCES quizzes(id) ON DELETE CASCADE
+            )
+        """)
+
+        # Quiz responses table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS quiz_responses (
+                id TEXT PRIMARY KEY,
+                attempt_id TEXT NOT NULL,
+                question_id TEXT NOT NULL,
+                selected_answer TEXT,
+                is_correct INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (attempt_id)
+                    REFERENCES quiz_attempts(id) ON DELETE CASCADE,
+                FOREIGN KEY (question_id)
+                    REFERENCES quiz_questions(id) ON DELETE CASCADE,
+                UNIQUE(attempt_id, question_id)
+            )
+        """)
