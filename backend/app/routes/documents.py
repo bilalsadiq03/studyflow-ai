@@ -10,10 +10,9 @@ from app.services.pdf_processor import extract_pdf_text
 from app.services.ai_service import analyze_document_text
 from app.schemas.analysis import DocumentAnalysis
 
-router = APIRouter(prefix="/documents", tags=["Documents"])
+from app.services.storage_service import upload_pdf, delete_pdf
 
-BASE_DIR = Path(__file__).resolve().parents[2]
-UPLOAD_DIR = BASE_DIR / "uploads"
+router = APIRouter(prefix="/documents", tags=["Documents"])
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
@@ -47,7 +46,6 @@ async def upload_document(file: UploadFile = File(...)):
             detail="File size cannot exceed 10 MB."
         )
 
-    # Check the PDF file signature
     if not file_content.startswith(b"%PDF-"):
         raise HTTPException(
             status_code=400,
@@ -63,13 +61,26 @@ async def upload_document(file: UploadFile = File(...)):
         )
 
     document_id = str(uuid.uuid4())
+    filename = Path(file.filename).name
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    # Unique path inside the private Supabase bucket.
+    storage_path = f"documents/{document_id}.pdf"
 
-    file_path = UPLOAD_DIR / f"{document_id}.pdf"
-
+    # Upload the original PDF to Supabase.
     try:
-        file_path.write_bytes(file_content)
+        upload_pdf(storage_path, file_content)
+
+    except Exception as error:
+        print(f"Supabase upload failed: {error}")
+
+        raise HTTPException(
+            status_code=502,
+            detail="Failed to upload PDF to cloud storage."
+        )
+
+    # Save document metadata and extracted text in SQLite.
+    try:
+        created_at = datetime.now(timezone.utc).isoformat()
 
         with get_connection() as connection:
             connection.execute(
@@ -87,32 +98,39 @@ async def upload_document(file: UploadFile = File(...)):
                 """,
                 (
                     document_id,
-                    Path(file.filename).name,
-                    str(file_path),
+                    filename,
+                    storage_path,
                     len(file_content),
                     pdf_data["page_count"],
                     pdf_data["extracted_text"],
-                    datetime.now(timezone.utc).isoformat()
+                    created_at
                 )
             )
 
             connection.commit()
 
-    except Exception:
-        file_path.unlink(missing_ok=True)
+    except Exception as error:
+        print(f"Database save failed: {error}")
+
+        # Avoid leaving an orphaned PDF in Supabase.
+        try:
+            delete_pdf(storage_path)
+        except Exception as cleanup_error:
+            print(f"Supabase cleanup failed: {cleanup_error}")
+
         raise HTTPException(
             status_code=500,
-            detail="Failed to save document."
+            detail="Failed to save document metadata."
         )
 
     return {
         "message": "Document uploaded successfully.",
         "document": {
             "id": document_id,
-            "filename": Path(file.filename).name,
+            "filename": filename,
             "file_size": len(file_content),
             "page_count": pdf_data["page_count"],
-            "created_at": datetime.now(timezone.utc).isoformat()
+            "created_at": created_at
         }
     }
 
