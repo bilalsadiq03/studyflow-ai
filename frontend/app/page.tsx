@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 
 const API_URL =
-  process.env.NEXT_API_URL || "https://studyflow-ai-mvvv.onrender.com/";
+  process.env.NEXT_API_URL || "https://studyflow-ai-mvvv.onrender.com";
 
 interface DashboardStats {
   total_documents: number;
