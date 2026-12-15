@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -23,8 +22,7 @@ import {
   X,
 } from "lucide-react";
 
-const API_URL =
-  process.env.NEXT_API_URL || "https://studyflow-ai-mvvv.onrender.com";
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 interface DashboardStats {
   total_documents: number;
